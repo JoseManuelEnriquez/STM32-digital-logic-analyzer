@@ -19,6 +19,7 @@
 #define SUMP_UART_CHUNK_SIZE    64U     /**< Máximo de muestras por bloque transmitido antes de revisar XON/XOFF. */
 #define SUMP_METADATA_NAME      "STM32 Logic Analyzer" /**< Nombre reportado al host en los metadatos. */
 #define SUMP_MAX_DIVIDER        0x00FFFFFFU /**< El protocolo reserva 24 bits para el divisor de muestreo. */
+#define MAX_FREQUENCY_SUMP      1000000U  /**< Frecuencia máxima de muestreo del analizador lógico. */
 
 typedef enum {
     SUMP_STATE_IDLE,      /**< Espera comandos del host; no hay adquisición activa. */
@@ -157,7 +158,7 @@ static HAL_StatusTypeDef SUMP_SendMetadata(void)
     if (status != HAL_OK) {
         return status;
     }
-    
+
     uint32_t sample_memory = DMA_GPIO_MAX_CAPTURE_SAMPLES;
     status = SUMP_SendUint32BE(sample_memory);
     if (status != HAL_OK) {

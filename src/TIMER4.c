@@ -1,6 +1,6 @@
 #include "TIMER4.h"
 static TIM_HandleTypeDef htim4 = {0};
-static uint32_t timer_clock_hz;
+static uint64_t timer_clock_hz;
 
 HAL_StatusTypeDef TIMER4_Init(void)
 {
@@ -28,12 +28,18 @@ HAL_StatusTypeDef TIMER4_SetDivider(uint32_t divider)
     uint32_t divisor;
     uint32_t prescaler_divisor;
     uint32_t period_divisor;
+    uint64_t ticks64;
 
     if (timer_clock_hz == 0U || (htim4.Instance->CR1 & TIM_CR1_CEN) != 0U) {
         return HAL_ERROR;
     }
 
-    divisor = divider + 1U;
+    ticks64 = ((uint64_t)timer_clock_hz * ((uint64_t)divider + 1U)
+                    + 50000000ULL) / 100000000ULL;   // +50 M = redondeo
+    if (ticks64 == 0U) ticks64 = 1U;
+    if (ticks64 > 0xFFFFFFFFULL) ticks64 = 0xFFFFFFFFULL;
+    divisor = (uint32_t)ticks64; 
+    
     prescaler_divisor = (divisor + 0xFFFFU) / 0x10000U;
     if (prescaler_divisor == 0U) {
         prescaler_divisor = 1U;
