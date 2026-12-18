@@ -30,3 +30,8 @@ int main() {
         }
     }
 }
+
+void SysTick_Handler(void)
+{
+    HAL_IncTick();
+}

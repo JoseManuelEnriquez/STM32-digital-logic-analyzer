@@ -113,8 +113,9 @@ static HAL_StatusTypeDef SUMP_SendUint32BE(uint32_t value)
 static HAL_StatusTypeDef SUMP_SendMetadata(void)
 {
     static const uint8_t name_token = 0x01U;
-    static const uint8_t channel_count_token = 0x20U;
+    static const uint8_t channel_count_token = 0x40U;
     static const uint8_t sample_memory_token = 0x21U;
+    static const uint8_t version_protocol_token = 0x41U;
     static const uint8_t max_sample_rate_token = 0x23U;
     static const uint8_t end_token = 0x00U;
     static const uint8_t device_name[] = SUMP_METADATA_NAME;
@@ -124,7 +125,19 @@ static HAL_StatusTypeDef SUMP_SendMetadata(void)
     if (status != HAL_OK) {
         return status;
     }
+    
     status = SUMP_Send(device_name, sizeof(device_name));
+    if (status != HAL_OK) {
+        return status;
+    }
+
+    status = SUMP_Send(&version_protocol_token, sizeof(version_protocol_token));
+    if (status != HAL_OK) {
+        return status;
+    }
+
+    uint8_t version_protocol = 2U;
+    status = SUMP_Send(&version_protocol, sizeof(version_protocol));
     if (status != HAL_OK) {
         return status;
     }
@@ -133,7 +146,9 @@ static HAL_StatusTypeDef SUMP_SendMetadata(void)
     if (status != HAL_OK) {
         return status;
     }
-    status = SUMP_SendUint32BE(8U);
+    
+    uint8_t channel_count = 8U;
+    status = SUMP_Send(&channel_count, sizeof(channel_count));
     if (status != HAL_OK) {
         return status;
     }
@@ -142,7 +157,9 @@ static HAL_StatusTypeDef SUMP_SendMetadata(void)
     if (status != HAL_OK) {
         return status;
     }
-    status = SUMP_SendUint32BE(DMA_GPIO_MAX_CAPTURE_SAMPLES);
+    
+    uint32_t sample_memory = DMA_GPIO_MAX_CAPTURE_SAMPLES;
+    status = SUMP_SendUint32BE(sample_memory);
     if (status != HAL_OK) {
         return status;
     }
