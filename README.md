@@ -5,16 +5,21 @@ PulseView/sigrok using the SUMP/OpenBench Logic Sniffer serial protocol.
 
 ## Capture hardware
 
-TIM4 update events request DMA1 Stream 6, Channel 2 transfers from `GPIOA->IDR`
-to a circular byte buffer. Each byte is one sample of GPIOA pins PA0-PA7.
-PA2/PA3 are also used by USART2 for the ST-LINK virtual COM port, so their
-captured values reflect serial traffic.
+TIM1 update events request DMA2 Stream 5, Channel 6 transfers from `GPIOA->IDR`
+to a byte buffer. Each byte is one sample of GPIOA pins PA0-PA7. PA2/PA3 are
+also used by USART2 for the ST-LINK virtual COM port, so their captured values
+reflect serial traffic.
 
-The maximum reported capture is 4096 samples. DMA uses a larger circular
-buffer to retain the requested samples while software detects a trigger and
-stops the timer. The SUMP divider sets the TIM4 sampling interval based on the
-active APB1 timer clock; with the default 16 MHz clock, divider 15 produces a
-1 MHz sample rate.
+The maximum reported capture is 4096 samples. Without a trigger, DMA runs in
+normal mode for exactly the requested number of samples and stops by itself,
+so the buffer cannot be overwritten. When a trigger is configured, DMA uses a
+larger circular buffer (3 × 4096 samples) to retain pre- and post-trigger
+samples while software evaluates the trigger and stops the timer. The SUMP
+divider is relative to the OLS driver's fixed 100 MHz reference clock
+(`samplerate = 100 MHz / (divider + 1)`). The firmware converts it to TIM1
+ticks using the active APB2 timer clock: with the default 16 MHz clock,
+divider 99 (1 Msps) gives 16 ticks (`PSC = 0`, `ARR = 15`), and divider 999
+(100 kSps) gives 160 ticks (`PSC = 0`, `ARR = 159`).
 
 ## SUMP serial protocol
 

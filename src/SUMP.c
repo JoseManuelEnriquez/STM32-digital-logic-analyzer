@@ -1,7 +1,7 @@
 #include "SUMP.h"
 
 #include "DMA_GPIO.h"
-#include "TIMER4.h"
+#include "TIMER.h"
 
 #define SUMP_CMD_RESET          0x00U   /**< Detiene la captura y restaura la configuración inicial. */
 #define SUMP_CMD_RUN            0x01U   /**< Inicia una adquisición. */
@@ -31,8 +31,8 @@ typedef enum {
 static UART_HandleTypeDef *sump_uart;
 /** Estado actual de la máquina de estados del protocolo. */
 static SUMP_State sump_state = SUMP_STATE_IDLE;
-/** Divisor solicitado por el host para fijar la frecuencia de muestreo de TIM4. */
-static uint32_t sample_divider = TIMER4_DEFAULT_DIVIDER;
+/** Divisor solicitado por el host para fijar la frecuencia de muestreo del timer. */
+static uint32_t sample_divider = TIMER_DEFAULT_DIVIDER;
 /** Número de muestras que se enviarán al host, limitado por la capacidad anunciada. */
 static uint32_t requested_samples = DMA_GPIO_MAX_CAPTURE_SAMPLES;
 /** Número de muestras a capturar después del trigger; las restantes son previas. */
@@ -65,6 +65,8 @@ static uint32_t processed_samples;
 static uint32_t capture_start_index;
 /** Índice circular inmediatamente posterior al último sample que se enviará. */
 static uint32_t capture_end_index;
+/** Indica si la captura en curso usa trigger y DMA circular. */
+static uint8_t capture_trigger_enabled;
 
 /**
  * Convierte cuatro bytes recibidos en orden little-endian a un entero de 32 bits.
@@ -169,8 +171,7 @@ static HAL_StatusTypeDef SUMP_SendMetadata(void)
     if (status != HAL_OK) {
         return status;
     }
-    status = SUMP_SendUint32BE(HAL_RCC_GetPCLK1Freq() *
-                               (((RCC->CFGR & RCC_CFGR_PPRE1) != 0U) ? 2U : 1U));
+    status = SUMP_SendUint32BE(TIMER_GetClockHz());
     if (status != HAL_OK) {
         return status;
     }
@@ -179,14 +180,14 @@ static HAL_StatusTypeDef SUMP_SendMetadata(void)
 }
 
 /**
- * Detiene primero las peticiones de TIM4 y después el flujo circular del DMA.
+ * Detiene primero las peticiones del timer y después el flujo DMA.
  */
 static HAL_StatusTypeDef SUMP_StopAcquisition(void)
 {
     HAL_StatusTypeDef timer_status;
     HAL_StatusTypeDef dma_status;
 
-    timer_status = TIMER4_Stop();
+    timer_status = TIMER_Stop();
     dma_status = DMA_GPIO_Stop();
     sump_state = SUMP_STATE_IDLE;
 
@@ -230,7 +231,7 @@ static HAL_StatusTypeDef SUMP_Reset(void)
         }
     }
 
-    sample_divider = TIMER4_DEFAULT_DIVIDER;
+    sample_divider = TIMER_DEFAULT_DIVIDER;
     requested_samples = DMA_GPIO_MAX_CAPTURE_SAMPLES;
     post_trigger_samples = DMA_GPIO_MAX_CAPTURE_SAMPLES;
     trigger_stage_count = 0U;
@@ -238,6 +239,7 @@ static HAL_StatusTypeDef SUMP_Reset(void)
     trigger_fire_configured = 0U;
     trigger_current_stage = 0U;
     trigger_found = 0U;
+    capture_trigger_enabled = 0U;
     flow_paused = 0U;
     command_argument_count = 0U;
 
@@ -246,11 +248,11 @@ static HAL_StatusTypeDef SUMP_Reset(void)
         trigger_values[stage] = 0U;
     }
 
-    return TIMER4_SetDivider(sample_divider);
+    return TIMER_SetDivider(sample_divider);
 }
 
 /**
- * Arranca el DMA circular y luego habilita TIM4 como reloj de muestreo.
+ * Arranca el DMA y luego habilita el timer como reloj de muestreo.
  */
 static HAL_StatusTypeDef SUMP_StartAcquisition(void)
 {
@@ -268,12 +270,17 @@ static HAL_StatusTypeDef SUMP_StartAcquisition(void)
     processed_samples = 0U;
     capture_start_index = 0U;
     capture_end_index = requested_samples;
+    capture_trigger_enabled = SUMP_HasTrigger();
 
-    status = DMA_GPIO_Start();
+    if (capture_trigger_enabled != 0U) {
+        status = DMA_GPIO_Start(DMA_GPIO_BUFFER_SAMPLES, DMA_GPIO_MODE_CIRCULAR);
+    } else {
+        status = DMA_GPIO_Start(requested_samples, DMA_GPIO_MODE_NORMAL);
+    }
     if (status != HAL_OK) {
         return status;
     }
-    status = TIMER4_Start();
+    status = TIMER_Start();
     if (status != HAL_OK) {
         (void)DMA_GPIO_Stop();
         return status;
@@ -408,6 +415,15 @@ static HAL_StatusTypeDef SUMP_ProcessCapture(void)
     }
 
     completed = DMA_GPIO_GetCompletedSamples();
+
+    /* Sin trigger el DMA normal se detiene solo al completar requested_samples. */
+    if (capture_trigger_enabled == 0U) {
+        if ((int32_t)(completed - requested_samples) >= 0) {
+            return SUMP_FinishAcquisition();
+        }
+        return HAL_OK;
+    }
+
     pending_samples = completed - processed_samples;
     if (pending_samples > DMA_GPIO_BUFFER_SAMPLES) {
         (void)SUMP_StopAcquisition();
@@ -423,10 +439,8 @@ static HAL_StatusTypeDef SUMP_ProcessCapture(void)
         pending_samples--;
     }
 
-    if ((trigger_found != 0U &&
-         (int32_t)(completed - capture_end_index) >= 0) ||
-        (SUMP_HasTrigger() == 0U &&
-         (int32_t)(completed - requested_samples) >= 0)) {
+    if (trigger_found != 0U &&
+        (int32_t)(completed - capture_end_index) >= 0) {
         return SUMP_FinishAcquisition();
     }
 
@@ -444,7 +458,7 @@ static HAL_StatusTypeDef SUMP_HandleLongCommand(void)
     case SUMP_CMD_SET_DIVIDER:
         value = SUMP_ReadUint32LE(command_arguments) & SUMP_MAX_DIVIDER;
         sample_divider = value;
-        return TIMER4_SetDivider(sample_divider);
+        return TIMER_SetDivider(sample_divider);
 
     case SUMP_CMD_CAPTURE_SIZE: {
         uint32_t read_groups = (uint32_t)SUMP_ReadUint16LE(command_arguments) + 1U;

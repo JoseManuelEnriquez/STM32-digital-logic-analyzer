@@ -1,5 +1,5 @@
 #include "stm32f4xx.h"
-#include "TIMER4.h"
+#include "TIMER.h"
 #include "DMA_GPIO.h"
 #include "LOGGER.h"
 #include "SUMP.h"
@@ -18,7 +18,7 @@ int main() {
     if (DMA_GPIO_Init() != HAL_OK) {
         Error_Handler();
     }
-    if (TIMER4_Init() != HAL_OK) {
+    if (TIMER_Init() != HAL_OK) {
         Error_Handler();
     }
     if (SUMP_Init(UART2_GetHandle()) != HAL_OK) {

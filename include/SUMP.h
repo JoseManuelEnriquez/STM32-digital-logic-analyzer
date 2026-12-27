@@ -14,7 +14,7 @@ HAL_StatusTypeDef SUMP_Init(UART_HandleTypeDef *uart);
 /**
  * Procesa un byte SUMP pendiente y actualiza la adquisición en curso.
  * Debe llamarse repetidamente desde el bucle principal.
- * @return HAL_OK si no hubo errores; otro estado HAL si falla UART, DMA o TIM4.
+ * @return HAL_OK si no hubo errores; otro estado HAL si falla UART, DMA o TIMER.
  */
 HAL_StatusTypeDef SUMP_Process(void);
 
