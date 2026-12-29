@@ -67,6 +67,8 @@ static uint32_t capture_start_index;
 static uint32_t capture_end_index;
 /** Indica si la captura en curso usa trigger y DMA circular. */
 static uint8_t capture_trigger_enabled;
+/** Buffer de transmisión usado para invertir cada bloque de muestras. */
+static uint8_t tx_buffer[SUMP_UART_CHUNK_SIZE];
 
 /**
  * Convierte cuatro bytes recibidos en orden little-endian a un entero de 32 bits.
@@ -322,30 +324,41 @@ static void SUMP_CheckTrigger(uint32_t sample_index, uint8_t sample)
 }
 
 /**
- * Transmite la ventana final del buffer circular en orden cronológico.
+ * Copia al buffer de transmisión un bloque de muestras en orden inverso,
+ * partiendo del índice físico más reciente, y lo envía por el UART.
+ */
+static HAL_StatusTypeDef SUMP_SendReversedBlock(const uint8_t *buffer,
+                                                uint32_t buffer_index,
+                                                uint16_t length)
+{
+    uint16_t i;
+
+    for (i = 0U; i < length; i++) {
+        tx_buffer[i] = buffer[buffer_index - i];
+    }
+
+    return SUMP_Send(tx_buffer, length);
+}
+
+/**
+ * Transmite la ventana final del buffer circular de la muestra más reciente
+ * a la más antigua, como espera el driver ols de libsigrok.
  */
 static HAL_StatusTypeDef SUMP_SendCapture(void)
 {
     const uint8_t *buffer = DMA_GPIO_GetBuffer();
-    uint32_t samples_sent = 0U;
+    uint32_t samples_pending = requested_samples;
 
     sump_state = SUMP_STATE_SENDING;
-    while (samples_sent < requested_samples) {
-        uint32_t buffer_index =
-            (capture_start_index + samples_sent) % DMA_GPIO_BUFFER_SAMPLES;
-        uint32_t contiguous_samples =
-            DMA_GPIO_BUFFER_SAMPLES - buffer_index;
-        uint32_t remaining_samples = requested_samples - samples_sent;
-        uint32_t chunk_samples = contiguous_samples;
-
-        if (chunk_samples > remaining_samples) {
-            chunk_samples = remaining_samples;
-        }
+    while (samples_pending > 0U) {
+        uint32_t buffer_index;
+        uint32_t contiguous_samples;
+        uint32_t chunk_samples;
+        uint8_t received;
+        HAL_StatusTypeDef status;
 
         while (flow_paused != 0U) {
-            uint8_t received;
-            HAL_StatusTypeDef status =
-                HAL_UART_Receive(sump_uart, &received, 1U, 10U);
+            status = HAL_UART_Receive(sump_uart, &received, 1U, 10U);
 
             if (status == HAL_OK && received == SUMP_CMD_XON) {
                 flow_paused = 0U;
@@ -355,31 +368,35 @@ static HAL_StatusTypeDef SUMP_SendCapture(void)
             }
         }
 
-        while (chunk_samples > 0U) {
-            uint16_t chunk_size = (chunk_samples > SUMP_UART_CHUNK_SIZE)
-                                      ? SUMP_UART_CHUNK_SIZE
-                                      : (uint16_t)chunk_samples;
-            HAL_StatusTypeDef status =
-                SUMP_Send(&buffer[buffer_index], chunk_size);
-            if (status != HAL_OK) {
-                sump_state = SUMP_STATE_IDLE;
-                return status;
-            }
+        /*
+         * La siguiente muestra a enviar es la última pendiente de la ventana;
+         * el módulo cubre el cruce del final del buffer circular.
+         */
+        buffer_index = (capture_start_index + samples_pending - 1U) %
+                       DMA_GPIO_BUFFER_SAMPLES;
+        contiguous_samples = buffer_index + 1U;
+        chunk_samples = contiguous_samples;
+        if (chunk_samples > samples_pending) {
+            chunk_samples = samples_pending;
+        }
+        if (chunk_samples > SUMP_UART_CHUNK_SIZE) {
+            chunk_samples = SUMP_UART_CHUNK_SIZE;
+        }
 
-            samples_sent += chunk_size;
-            buffer_index += chunk_size;
-            chunk_samples -= chunk_size;
+        status = SUMP_SendReversedBlock(buffer, buffer_index,
+                                        (uint16_t)chunk_samples);
+        if (status != HAL_OK) {
+            sump_state = SUMP_STATE_IDLE;
+            return status;
+        }
+        samples_pending -= chunk_samples;
 
-            uint8_t received;
-            status = HAL_UART_Receive(sump_uart, &received, 1U, 0U);
-            if (status == HAL_OK && received == SUMP_CMD_XOFF) {
-                flow_paused = 1U;
-                break;
-            }
-            if (status != HAL_OK && status != HAL_TIMEOUT) {
-                sump_state = SUMP_STATE_IDLE;
-                return status;
-            }
+        status = HAL_UART_Receive(sump_uart, &received, 1U, 0U);
+        if (status == HAL_OK && received == SUMP_CMD_XOFF) {
+            flow_paused = 1U;
+        } else if (status != HAL_OK && status != HAL_TIMEOUT) {
+            sump_state = SUMP_STATE_IDLE;
+            return status;
         }
     }
 
