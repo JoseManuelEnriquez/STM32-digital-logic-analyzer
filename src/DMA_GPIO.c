@@ -47,7 +47,7 @@ HAL_StatusTypeDef DMA_GPIO_Init(void)
     gpio.Pin = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_4 | GPIO_PIN_5 |
                GPIO_PIN_6 | GPIO_PIN_7;
     gpio.Mode = GPIO_MODE_INPUT;
-    gpio.Pull = GPIO_NOPULL;
+    gpio.Pull = GPIO_PULLDOWN;
     HAL_GPIO_Init(GPIOA, &gpio);
 
     /*
