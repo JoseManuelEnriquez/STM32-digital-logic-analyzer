@@ -40,19 +40,22 @@ static void DMA_GPIO_Error(DMA_HandleTypeDef *hdma)
 
 HAL_StatusTypeDef DMA_GPIO_Init(void)
 {
-    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
     __HAL_RCC_DMA2_CLK_ENABLE();
 
+    /* GPIOA (USART2 en PA2/PA3) lo habilita LOGGER; aquí solo se usa GPIOC. */
+
     GPIO_InitTypeDef gpio = {0};
-    gpio.Pin = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_4 | GPIO_PIN_5 |
-               GPIO_PIN_6 | GPIO_PIN_7;
+    gpio.Pin = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_3 |
+               GPIO_PIN_4 | GPIO_PIN_5 | GPIO_PIN_6 | GPIO_PIN_7;
     gpio.Mode = GPIO_MODE_INPUT;
     gpio.Pull = GPIO_PULLDOWN;
-    HAL_GPIO_Init(GPIOA, &gpio);
+    HAL_GPIO_Init(GPIOC, &gpio);
 
     /*
      * TIM1_UP -> DMA2 Stream 5, canal 6 (RM0383, tabla 28, pág. 171).
-     * DMA1 no puede acceder a GPIOA por su puerto periférico.
+     * DMA2 accede a GPIOC, en AHB1, por su puerto periférico
+     * (RM0383, §2.1 y §9.3.1).
      */
     hdma_gpio.Instance = DMA2_Stream5;
     hdma_gpio.Init.Channel = DMA_CHANNEL_6;
@@ -109,7 +112,7 @@ HAL_StatusTypeDef DMA_GPIO_Start(uint32_t samples, DMA_GPIO_Mode mode)
 
     /* HAL_DMA_Start_IT limpia los flags de la transferencia anterior. */
     status = HAL_DMA_Start_IT(&hdma_gpio,
-                              (uint32_t)(uintptr_t)&GPIOA->IDR,
+                              (uint32_t)(uintptr_t)&GPIOC->IDR,
                               (uint32_t)(uintptr_t)capture_buffer,
                               transfer_samples);
     return status;

@@ -17,7 +17,7 @@ Turn a **NUCLEO-F411RE** into a logic analyzer that works with
 
 ## Features
 
-- **Hardware-timed sampling:** TIM1 triggers DMA2, which copies `GPIOA->IDR` to RAM with no per-sample CPU work.
+- **Hardware-timed sampling:** TIM1 triggers DMA2, which copies `GPIOC->IDR` to RAM with no per-sample CPU work.
 - **Up to 4096 samples** per capture.
 - **Level triggers** (mask and value), up to 4 stages, with pre-trigger samples.
 - **Serial transport** over the ST-LINK virtual COM port, 115200 baud 8N1.
@@ -26,7 +26,7 @@ Turn a **NUCLEO-F411RE** into a logic analyzer that works with
 
 ```mermaid
 flowchart LR
-    S[Signals<br>PA0-PA7] --> G[GPIOA->IDR]
+    S[Signals<br>PC0-PC7] --> G[GPIOC->IDR]
     T[TIM1 update] -- request --> D[DMA2 Stream 5<br>Channel 6]
     G --> D --> B[RAM buffer]
     B --> P[SUMP over USART2] --> PV[PulseView]
@@ -34,13 +34,20 @@ flowchart LR
 
 ## Wiring
 
-| PulseView channel | Pin | Use |
-|---|---|---|
-| 0, 1 | PA0, PA1 | Free input |
-| 2, 3 | PA2, PA3 | Used by USART2 (do not connect) |
-| 4 – 7 | PA4 – PA7 | Free input |
+Capture uses the 8 low bits of `GPIOC`:
 
-This leaves **6 usable channels**. On the NUCLEO board, PA5 is also connected to the user LED (LD2).
+| PulseView channel | Pin | ST Morpho | Use |
+|---|---|---|---|
+| 0 | PC0 | CN7-38 | Free input (also Arduino A4 through SB51) |
+| 1 | PC1 | CN7-36 | Free input (also Arduino A5 through SB56) |
+| 2 | PC2 | CN7-35 | Free input |
+| 3 | PC3 | CN7-37 | Free input |
+| 4 | PC4 | CN10-34 | Free input |
+| 5 | PC5 | CN10-6 | Free input |
+| 6 | PC6 | CN10-4 | Free input |
+| 7 | PC7 | CN10-19 | Free input |
+
+All **8 channels** are usable. Connect signals to the ST Morpho headers without a shield driving A4/A5. USART2 stays on PA2/PA3, and PC13–PC15 are not used for capture (user button and 32 kHz crystal).
 
 Connect your circuit's ground to the board's ground and use 3.3 V signals.
 

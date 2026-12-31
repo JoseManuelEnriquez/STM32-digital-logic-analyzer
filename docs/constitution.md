@@ -1,6 +1,6 @@
 # Constitution — STM32 Digital Logic Analyzer
 
-Versión 1.0.0 · 2026-12-27
+Versión 1.1.0 · 2026-12-31
 
 Reglas que toda spec, plan y cambio de código deben cumplir. Si algo choca con este documento, se consulta al autor o se cambia la propuesta.
 
@@ -8,7 +8,7 @@ Reglas que toda spec, plan y cambio de código deben cumplir. Si algo choca con 
 
 Firmware para STM32F411RE (NUCLEO-F411RE) que captura señales digitales y las envía a PulseView/sigrok mediante el protocolo SUMP (Openbench Logic Sniffer).
 
-Dentro del alcance actual: muestreo por hardware (timer + DMA) de GPIOA, triggers básicos por máscara/valor y transporte por UART.
+Dentro del alcance actual: muestreo por hardware (timer + DMA) de GPIOC, triggers básicos por máscara/valor y transporte por UART.
 
 Fuera del alcance hasta que una spec lo apruebe: triggers por flanco o avanzados, RLE, USB, más de 8 canales y un driver propio de libsigrok.
 
@@ -25,8 +25,9 @@ Fuera del alcance hasta que una spec lo apruebe: triggers por flanco o avanzados
 
 - Lenguaje C, framework STM32Cube (HAL), PlatformIO.
 - Sin memoria dinámica. Buffers estáticos con tamaño definido por macros.
-- El canal `n` de PulseView corresponde a `PAn`.
+- El canal `n` de PulseView (n = 0..7) corresponde a `PCn`.
 - PA2 y PA3 están ocupados por USART2; no sirven como entradas de usuario.
+- PC13, PC14 y PC15 no se usan para captura: están conectados al botón B1 y al cristal de 32 kHz.
 - UART del protocolo: 115200 8N1. Es un canal binario: **prohibido escribir logs en él**.
 - Las ISR son cortas: actualizan contadores o flags. Lo compartido con ellas es `volatile`.
 - Ningún error de HAL se ignora en silencio.
@@ -61,3 +62,4 @@ Salen de leer el código y el RM0383, no de probar en placa.
 5. `main` no contiene todavía el analizador.
 
 Resuelto en spec 001: DMA1 no podía leer GPIOA; la captura usa ahora `TIM1_UP` con `DMA2_Stream5`, canal 6, y `TIM1` se relojea desde APB2.
+La spec 003 mueve la captura a GPIOC (`PC0`–`PC7`) con el mismo timer y DMA; USART2 sigue en PA2/PA3.

@@ -16,13 +16,14 @@ typedef enum {
 } DMA_GPIO_Mode;
 
 /**
- * Inicializa GPIOA como entradas y configura DMA2 Stream 5 para leer GPIOA->IDR.
+ * Inicializa PC0–PC7 (GPIOC) como entradas y configura DMA2 Stream 5 para
+ * leer GPIOC->IDR.
  * @return HAL_OK si la configuración se aplica; HAL_ERROR en caso contrario.
  */
 HAL_StatusTypeDef DMA_GPIO_Init(void);
 
 /**
- * Arranca una transferencia DMA desde GPIOA->IDR al buffer de captura.
+ * Arranca una transferencia DMA desde GPIOC->IDR al buffer de captura.
  * @param samples Número de muestras a transferir (en modo circular se usa el buffer completo).
  * @param mode Modo normal (captura sin trigger) o circular (captura con trigger).
  * @return HAL_OK si arranca; HAL_BUSY si hay otra transferencia activa; HAL_ERROR si los parámetros no son válidos.
